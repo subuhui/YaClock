@@ -35,49 +35,51 @@ public struct HolidayProvider: Sendable {
             map[DateKey(year: year, month: month, day: day)] = .workday(reason: reason)
         }
         
-        // --- 2026 年法定节假日与补班数据初始化 ---
+        // --- 2026 年法定节假日与补班数据初始化（根据国务院办公厅官方安排） ---
         
-        // 1. 元旦 (1月1日)
+        // 1. 元旦 (1月1日至1月3日放假调休共3天；1月4日周日补班)
         addHoliday(2026, 1, 1, name: "元旦")
+        addHoliday(2026, 1, 2, name: "元旦")
+        addHoliday(2026, 1, 3, name: "元旦")
+        addWorkday(2026, 1, 4, reason: "元旦调休补班")
         
-        // 2. 春节 (2月17日至2月24日放假；2月8日、2月28日补班)
-        addHoliday(2026, 2, 17, name: "除夕")
+        // 2. 春节 (2月15日腊月二十八至2月23日正月初七放假调休共9天；2月14日周六、2月28日周六补班)
+        addHoliday(2026, 2, 15, name: "春节")
+        addHoliday(2026, 2, 16, name: "除夕")
+        addHoliday(2026, 2, 17, name: "春节")
         addHoliday(2026, 2, 18, name: "春节")
         addHoliday(2026, 2, 19, name: "春节")
         addHoliday(2026, 2, 20, name: "春节")
         addHoliday(2026, 2, 21, name: "春节")
         addHoliday(2026, 2, 22, name: "春节")
         addHoliday(2026, 2, 23, name: "春节")
-        addHoliday(2026, 2, 24, name: "春节")
-        addWorkday(2026, 2, 8, reason: "春节调休补班")
+        addWorkday(2026, 2, 14, reason: "春节调休补班")
         addWorkday(2026, 2, 28, reason: "春节调休补班")
         
-        // 3. 清明节 (4月4日至4月6日放假)
+        // 3. 清明节 (4月4日至4月6日放假共3天，无调休)
         addHoliday(2026, 4, 4, name: "清明节")
         addHoliday(2026, 4, 5, name: "清明节")
         addHoliday(2026, 4, 6, name: "清明节")
         
-        // 4. 劳动节 (5月1日至5月5日放假；4月26日、5月10日补班)
+        // 4. 劳动节 (5月1日至5月5日放假调休共5天；5月9日周六补班)
         addHoliday(2026, 5, 1, name: "劳动节")
         addHoliday(2026, 5, 2, name: "劳动节")
         addHoliday(2026, 5, 3, name: "劳动节")
         addHoliday(2026, 5, 4, name: "劳动节")
         addHoliday(2026, 5, 5, name: "劳动节")
-        addWorkday(2026, 4, 26, reason: "劳动节调休补班")
-        addWorkday(2026, 5, 10, reason: "劳动节调休补班")
+        addWorkday(2026, 5, 9, reason: "劳动节调休补班")
         
-        // 5. 端午节 (6月14日至6月16日放假；6月13日补班)
-        addHoliday(2026, 6, 14, name: "端午节")
-        addHoliday(2026, 6, 15, name: "端午节")
-        addHoliday(2026, 6, 16, name: "端午节")
-        addWorkday(2026, 6, 13, reason: "端午节调休补班")
+        // 5. 端午节 (6月19日至6月21日放假共3天，无调休)
+        addHoliday(2026, 6, 19, name: "端午节")
+        addHoliday(2026, 6, 20, name: "端午节")
+        addHoliday(2026, 6, 21, name: "端午节")
         
-        // 6. 中秋节 (9月25日至9月27日放假)
+        // 6. 中秋节 (9月25日至9月27日放假共3天，无调休)
         addHoliday(2026, 9, 25, name: "中秋节")
         addHoliday(2026, 9, 26, name: "中秋节")
         addHoliday(2026, 9, 27, name: "中秋节")
         
-        // 7. 国庆节 (10月1日至10月7日放假；9月27日与10月10日补班)
+        // 7. 国庆节 (10月1日至10月7日放假调休共7天；9月20日周日、10月10日周六补班)
         addHoliday(2026, 10, 1, name: "国庆节")
         addHoliday(2026, 10, 2, name: "国庆节")
         addHoliday(2026, 10, 3, name: "国庆节")
@@ -85,7 +87,7 @@ public struct HolidayProvider: Sendable {
         addHoliday(2026, 10, 5, name: "国庆节")
         addHoliday(2026, 10, 6, name: "国庆节")
         addHoliday(2026, 10, 7, name: "国庆节")
-        addWorkday(2026, 9, 27, reason: "国庆节调休补班")
+        addWorkday(2026, 9, 20, reason: "国庆节调休补班")
         addWorkday(2026, 10, 10, reason: "国庆节调休补班")
         
         return map
