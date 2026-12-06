@@ -26,6 +26,7 @@ final class AppContainer {
     let toggleScheduleUseCase: ToggleScheduleUseCase
     let saveOverrideUseCase: SaveOverrideUseCase
     let deleteOverrideUseCase: DeleteOverrideUseCase
+    let syncHolidaysUseCase: SyncHolidaysUseCase
 
     // MARK: - Shared State
     let accentColorManager = AccentColorManager()
@@ -34,7 +35,11 @@ final class AppContainer {
     /// - Parameters:
     ///   - context: SwiftData ModelContext
     ///   - scheduler: 根据运行环境注入的调度器（真机 AlarmKitScheduler / 模拟器 InMemoryAlarmScheduler）
-    init(context: ModelContext, scheduler: AlarmScheduler) {
+    init(
+        context: ModelContext,
+        scheduler: AlarmScheduler,
+        holidayClient: HolidayRemoteFetching = RemoteHolidayClient()
+    ) {
         self.scheduler = scheduler
 
         self.scheduleRepo = ScheduleRepository(context: context)
@@ -74,10 +79,16 @@ final class AppContainer {
             overrideRepo: overrideRepo,
             refreshUseCase: refreshUseCase
         )
+
+        self.syncHolidaysUseCase = SyncHolidaysUseCase(
+            client: holidayClient,
+            refreshUseCase: refreshUseCase
+        )
     }
     func refreshInBackground() async {
         do { try await refreshUseCase.execute() }
         catch { /* 失败原因已保存在 refreshUseCase，首页提供重试入口。 */ }
+        await syncHolidaysUseCase.syncIfNeeded()
         scheduleBackgroundRefresh()
     }
 

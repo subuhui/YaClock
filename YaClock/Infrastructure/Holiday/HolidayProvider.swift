@@ -10,8 +10,8 @@ public enum HolidayType: Equatable, Hashable, Sendable {
 }
 
 /// 按年导入完整数据；未覆盖的年份明确提示，规则仍按普通星期计算。
-public struct HolidayDataset: Codable, Sendable {
-    public struct Day: Codable, Sendable {
+public struct HolidayDataset: Codable, Equatable, Sendable {
+    public struct Day: Codable, Equatable, Sendable {
         let date: String
         let name: String
         let isWorkday: Bool
@@ -19,6 +19,18 @@ public struct HolidayDataset: Codable, Sendable {
     let year: Int
     let source: String
     let updatedAt: Date
+    let days: [Day]
+}
+
+/// 兼容 NateScarlet/holiday-cn 公开 JSON 结构的解码模型
+struct HolidayCNPayload: Decodable {
+    struct Day: Decodable {
+        let date: String
+        let name: String
+        let isOffDay: Bool
+    }
+    let year: Int
+    let papers: [String]?
     let days: [Day]
 }
 
@@ -76,10 +88,60 @@ public struct HolidayProvider: Sendable {
         return result
     }
 
+    /// 从本地 JSON 导入节假日数据（兼容本应用格式与 holiday-cn 格式），校验通过后按年替换持久化。
     static func importData(_ data: Data) throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let dataset = try decoder.decode(HolidayDataset.self, from: data)
+        let dataset: HolidayDataset
+        if let native = try? decoder.decode(HolidayDataset.self, from: data) {
+            dataset = native
+        } else {
+            dataset = try decodeRemoteDataset(from: data, fallbackSource: "手动导入（holiday-cn）")
+        }
+        try saveDataset(dataset)
+    }
+
+    /// 将 NateScarlet/holiday-cn 公开格式转换为内部 HolidayDataset 模型。
+    static func decodeRemoteDataset(
+        from data: Data,
+        fallbackSource: String,
+        updatedAt: Date = Date()
+    ) throws -> HolidayDataset {
+        let payload = try JSONDecoder().decode(HolidayCNPayload.self, from: data)
+        let source = payload.papers?
+            .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+            ?? fallbackSource
+        let days = payload.days.map { day in
+            let isWorkday = !day.isOffDay
+            let displayName: String
+            if isWorkday && !day.name.hasSuffix("补班") {
+                displayName = day.name + "补班"
+            } else {
+                displayName = day.name
+            }
+            return HolidayDataset.Day(date: day.date, name: displayName, isWorkday: isWorkday)
+        }
+        return HolidayDataset(year: payload.year, source: source, updatedAt: updatedAt, days: days)
+    }
+
+    /// 校验单年节假日数据集并原子更新持久化存储与内存缓存。
+    /// - Returns: 是否相对当前存储发生了实际内容变化（天数或日期明细变更）。
+    @discardableResult
+    static func saveDataset(_ dataset: HolidayDataset) throws -> Bool {
+        try validate(dataset)
+        let current = datasets
+        let previous = current.first(where: { $0.year == dataset.year })
+        let contentChanged = previous?.days != dataset.days || previous?.source != dataset.source
+
+        var updated = current.filter { $0.year != dataset.year }
+        updated.append(dataset)
+        let encoded = try JSONEncoder().encode(updated)
+        UserDefaults.standard.set(encoded, forKey: storageKey)
+        cache = CacheState(rawData: encoded, datasets: updated, lookup: buildLookup(from: updated))
+        return contentChanged
+    }
+
+    static func validate(_ dataset: HolidayDataset) throws {
         guard (1900...2200).contains(dataset.year),
               !dataset.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !dataset.days.isEmpty,
@@ -94,11 +156,6 @@ public struct HolidayProvider: Sendable {
                   formatter.string(from: date) == day.date,
                   day.date.hasPrefix("\(dataset.year)-"), !day.name.isEmpty else { throw HolidayImportError.invalidData }
         }
-        var updated = datasets.filter { $0.year != dataset.year }
-        updated.append(dataset)
-        let encoded = try JSONEncoder().encode(updated)
-        UserDefaults.standard.set(encoded, forKey: storageKey)
-        cache = CacheState(rawData: encoded, datasets: updated, lookup: buildLookup(from: updated))
     }
 
     static func missingYears(in range: ClosedRange<Date>) -> [Int] {
