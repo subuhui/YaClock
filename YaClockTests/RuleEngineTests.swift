@@ -26,15 +26,16 @@ struct RuleEngineTests {
         let engine = RuleEngine()
         let holidays = HolidayProvider()
         
-        let schedule = Schedule(
-            name: "每周二四响铃",
-            time: LocalTime(hour: 7, minute: 30),
-            rule: .weekly(WeeklyRule(repeatDays: [3, 5])), startDate: .distantPast // 3 = 周二, 5 = 周四
-        )
-        
         // 查询 2026年1月1日(周四) 到 2026年1月7日(周三)
         let start = makeDate(year: 2026, month: 1, day: 1)
         let end = makeDate(year: 2026, month: 1, day: 7)
+        
+        let schedule = Schedule(
+            name: "每周二四响铃",
+            time: LocalTime(hour: 7, minute: 30),
+            rule: .weekly(WeeklyRule(repeatDays: [3, 5])), // 3 = 周二, 5 = 周四
+            startDate: start
+        )
         
         let occurrences = engine.generateOccurrences(
             for: schedule,
@@ -58,15 +59,16 @@ struct RuleEngineTests {
         let engine = RuleEngine()
         let holidays = HolidayProvider()
         
-        let schedule = Schedule(
-            name: "每周工作日闹钟",
-            time: LocalTime(hour: 7, minute: 0),
-            rule: .weekly(WeeklyRule(repeatDays: [2, 3, 4, 5, 6])), startDate: .distantPast // 周一至五
-        )
-        
         // 2026年元旦：1月1日(周四，放假)
         let start = makeDate(year: 2026, month: 1, day: 1)
         let end = makeDate(year: 2026, month: 1, day: 1)
+        
+        let schedule = Schedule(
+            name: "每周工作日闹钟",
+            time: LocalTime(hour: 7, minute: 0),
+            rule: .weekly(WeeklyRule(repeatDays: [2, 3, 4, 5, 6])), // 周一至五
+            startDate: start
+        )
         
         let occurrences = engine.generateOccurrences(
             for: schedule,
@@ -84,16 +86,17 @@ struct RuleEngineTests {
         let engine = RuleEngine()
         let holidays = HolidayProvider()
         
+        // 2026年国庆节/中秋节附近：9月20日(周日，国庆补班)，9月25日(周五，中秋放假)，10月1日(周四，国庆节放假)，10月10日(周六，国庆补班)
+        // 我们查 2026-09-18 到 2026-10-12 期间
+        let start = makeDate(year: 2026, month: 9, day: 18)
+        let end = makeDate(year: 2026, month: 10, day: 12)
+        
         let schedule = Schedule(
             name: "节假日调休闹钟",
             time: LocalTime(hour: 8, minute: 0),
-            rule: .chineseWorkday(ChineseWorkdayRule(policy: .followHoliday, repeatDays: [2, 3, 4, 5, 6])), startDate: .distantPast // 周一至周五响
+            rule: .chineseWorkday(ChineseWorkdayRule(policy: .followHoliday, repeatDays: [2, 3, 4, 5, 6])), // 周一至周五响
+            startDate: start
         )
-        
-        // 官方数据：9月25日至27日中秋放假，9月20日国庆补班，10月1日至7日放假
-        // 我们查 2026-09-25 到 2026-10-05 期间
-        let start = makeDate(year: 2026, month: 9, day: 25)
-        let end = makeDate(year: 2026, month: 10, day: 5)
         
         let occurrences = engine.generateOccurrences(
             for: schedule,
@@ -103,18 +106,70 @@ struct RuleEngineTests {
             holidayPolicy: .ignoreHoliday
         )
         
-        // 此区间仅 9 月 28 至 30 日响铃。
         let ringDates = occurrences.map { calendarDateTuple(from: $0.fireDate) }
+        
+        // 9-20(周日国庆补班, 强行响)
+        #expect(ringDates.contains(where: { $0 == (2026, 9, 20) }))
+        // 9-21 至 9-24(周一至周四, 基础工作日, 响)
+        #expect(ringDates.contains(where: { $0 == (2026, 9, 21) }))
+        #expect(ringDates.contains(where: { $0 == (2026, 9, 24) }))
+        // 9-25(周五本应响，但中秋放假，被过滤不响)
         #expect(!ringDates.contains(where: { $0 == (2026, 9, 25) }))
-        #expect(!ringDates.contains(where: { $0 == (2026, 9, 27) }))
+        // 9-28 至 9-30(周一至周三, 响)
         #expect(ringDates.contains(where: { $0 == (2026, 9, 28) }))
         #expect(ringDates.contains(where: { $0 == (2026, 9, 29) }))
         #expect(ringDates.contains(where: { $0 == (2026, 9, 30) }))
         
-        // 确认国庆期间 10-1 到 10-3 以及 10-5 确实没有响铃
+        // 10-1 至 10-7 国庆放假期间不响
         #expect(!ringDates.contains(where: { $0 == (2026, 10, 1) }))
         #expect(!ringDates.contains(where: { $0 == (2026, 10, 2) }))
         #expect(!ringDates.contains(where: { $0 == (2026, 10, 5) }))
+        #expect(!ringDates.contains(where: { $0 == (2026, 10, 7) }))
+        
+        // 10-10(周六国庆补班, 强行响)
+        #expect(ringDates.contains(where: { $0 == (2026, 10, 10) }))
+    }
+    
+    @Test func testHolidayProvider2026Data() async throws {
+        let holidays = HolidayProvider()
+        
+        // 验证元旦放假与补班 (1.1 - 1.3 假, 1.4 补班)
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 1, day: 1)) == .holiday(name: "元旦"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 1, day: 3)) == .holiday(name: "元旦"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 1, day: 4)) == .workday(reason: "元旦补班"))
+        
+        // 验证春节放假与补班 (2.14 补班, 2.15-2.23 假, 2.28 补班)
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 2, day: 14)) == .workday(reason: "春节补班"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 2, day: 15)) == .holiday(name: "春节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 2, day: 17)) == .holiday(name: "春节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 2, day: 23)) == .holiday(name: "春节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 2, day: 28)) == .workday(reason: "春节补班"))
+        
+        // 验证清明节 (4.4 - 4.6 假)
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 4, day: 4)) == .holiday(name: "清明节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 4, day: 6)) == .holiday(name: "清明节"))
+        
+        // 验证劳动节 (5.1 - 5.5 假, 5.9 补班)
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 5, day: 1)) == .holiday(name: "劳动节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 5, day: 5)) == .holiday(name: "劳动节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 5, day: 9)) == .workday(reason: "劳动节补班"))
+        
+        // 验证端午节 (6.19 - 6.21 假)
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 6, day: 19)) == .holiday(name: "端午节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 6, day: 21)) == .holiday(name: "端午节"))
+        
+        // 验证中秋节 (9.25 - 9.27 假)
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 9, day: 25)) == .holiday(name: "中秋节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 9, day: 27)) == .holiday(name: "中秋节"))
+        
+        // 验证国庆节 (9.20 补班, 10.1 - 10.7 假, 10.10 补班)
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 9, day: 20)) == .workday(reason: "国庆节补班"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 10, day: 1)) == .holiday(name: "国庆节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 10, day: 7)) == .holiday(name: "国庆节"))
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 10, day: 10)) == .workday(reason: "国庆节补班"))
+        
+        // 验证普通非节假日
+        #expect(holidays.checkHoliday(on: makeDate(year: 2026, month: 3, day: 15)) == nil)
     }
     
     @Test func testAlternatingWeeksRule() async throws {
@@ -131,15 +186,16 @@ struct RuleEngineTests {
             weekAWorkdays: [2, 7], // 2 = 周一, 7 = 周六
             weekBWorkdays: [2]
         )
-        let schedule = Schedule(
-            name: "大小周闹钟",
-            time: LocalTime(hour: 9, minute: 0),
-            rule: .alternatingWeeks(rule), startDate: .distantPast
-        )
-        
         // 查询 2026年1月5日(周一，A周) 到 2026年1月18日(周日，B周结束)
         let start = makeDate(year: 2026, month: 1, day: 5)
         let end = makeDate(year: 2026, month: 1, day: 18)
+        
+        let schedule = Schedule(
+            name: "大小周闹钟",
+            time: LocalTime(hour: 9, minute: 0),
+            rule: .alternatingWeeks(rule),
+            startDate: start
+        )
         
         let occurrences = engine.generateOccurrences(
             for: schedule,
@@ -172,15 +228,17 @@ struct RuleEngineTests {
         ]
         // 锚点定在 2026-01-01 (周四)
         let anchor = makeDate(year: 2026, month: 1, day: 1)
-        let schedule = Schedule(
-            name: "轮班闹钟",
-            time: LocalTime(hour: 8, minute: 30),
-            rule: .cycle(CycleRule(anchorDate: anchor, cycleDays: cycleDays)), startDate: .distantPast
-        )
         
         // 查询 1月1日(周四) 到 1月6日(周二)
         let start = makeDate(year: 2026, month: 1, day: 1)
         let end = makeDate(year: 2026, month: 1, day: 6)
+        
+        let schedule = Schedule(
+            name: "轮班闹钟",
+            time: LocalTime(hour: 8, minute: 30),
+            rule: .cycle(CycleRule(anchorDate: anchor, cycleDays: cycleDays)),
+            startDate: start
+        )
         
         let occurrences = engine.generateOccurrences(
             for: schedule,
@@ -211,12 +269,6 @@ struct RuleEngineTests {
         let holidays = HolidayProvider()
         
         let scheduleID = UUID()
-        let schedule = Schedule(
-            id: scheduleID,
-            name: "普通作息",
-            time: LocalTime(hour: 7, minute: 0),
-            rule: .weekly(WeeklyRule(repeatDays: [2, 3, 4, 5, 6])), startDate: .distantPast // 周一至五
-        )
         
         // 2026-01-05 (周一) 设定为 skip
         // 2026-01-06 (周二) 设定为 changeTime 为 09:00
@@ -227,6 +279,14 @@ struct RuleEngineTests {
         
         let start = makeDate(year: 2026, month: 1, day: 5)
         let end = makeDate(year: 2026, month: 1, day: 11)
+        
+        let schedule = Schedule(
+            id: scheduleID,
+            name: "普通作息",
+            time: LocalTime(hour: 7, minute: 0),
+            rule: .weekly(WeeklyRule(repeatDays: [2, 3, 4, 5, 6])), // 周一至五
+            startDate: start
+        )
         
         let occurrences = engine.generateOccurrences(
             for: schedule,
