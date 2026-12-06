@@ -44,7 +44,12 @@ final class RefreshScheduledAlarmsUseCase {
                 try publishWidget()
             } catch {
                 errorMessage = error.localizedDescription
-                try publishWidget()
+                // 优先保留并抛出原始调度异常；若快照同步也失败，则附加提示。
+                do {
+                    try publishWidget()
+                } catch let widgetError {
+                    errorMessage = "\(error.localizedDescription)（小组件快照更新失败：\(widgetError.localizedDescription)）"
+                }
                 throw error
             }
         }

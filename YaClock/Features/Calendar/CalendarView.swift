@@ -81,6 +81,9 @@ struct CalendarView: View {
                     onChanged: { viewModel.onAppear() }
                 )
             }
+            .alert("操作失败", isPresented: Binding(get: { viewModel.errorMessage != nil }, set: { if !$0 { viewModel.errorMessage = nil } })) {
+                Button("好") { viewModel.errorMessage = nil }
+            } message: { Text(viewModel.errorMessage ?? "") }
         }
         .onAppear { viewModel.onAppear() }
         .onChange(of: container.refreshUseCase.lastSync) { _, _ in viewModel.onAppear() }

@@ -66,6 +66,23 @@ struct PriorityFeaturesTests {
         let home = TodayViewModel(container: app)
         home.refresh()
         #expect(home.nextOccurrence?.id == next.id)
+        #expect(!home.countdownText.hasPrefix(" · "))
+        #expect(home.countdownText.contains("天"))
+    }
+
+    @Test func vacationEndingOnHorizonDayStillPreSchedulesResumption() throws {
+        let now = Calendar.current.date(bySettingHour: 15, minute: 30, second: 0, of: day(0))!
+        let schedule = Schedule(
+            name: "边界休假",
+            time: .init(hour: 8, minute: 0),
+            rule: .chineseWorkday(.init(policy: .ignoreHoliday, repeatDays: [1, 2, 3, 4, 5, 6, 7])),
+            startDate: day(0),
+            vacationStart: day(0),
+            vacationEnd: day(60)
+        )
+        let occurrences = RuleEngine().upcomingOccurrences(for: schedule, overrides: [], holidays: .init(), from: now, horizonDays: 60)
+        let first = try #require(occurrences.first)
+        #expect(Calendar.current.isDate(first.fireDate, inSameDayAs: day(61)))
     }
 
     @Test func skipChangeTimeAndRestoreReplaceSameDayOverride() async throws {

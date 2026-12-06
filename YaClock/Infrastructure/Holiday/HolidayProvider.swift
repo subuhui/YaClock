@@ -1,3 +1,7 @@
+// @Author subuhui
+// @Date 2026/7/12 10:20
+// @Description 提供中国法定节假日与调休补班数据的查询、校验与按年导入服务
+
 import Foundation
 
 public enum HolidayType: Equatable, Hashable, Sendable {
@@ -27,13 +31,49 @@ public struct HolidayProvider: Sendable {
     static let storageKey = "holiday.datasets.v1"
     static let officialSource = "https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html"
 
+    /// 与导入校验保持一致，统一采用公历做年份和 yyyy-MM-dd 匹配。
+    private static let gregorianCalendar = Calendar(identifier: .gregorian)
+
+    private struct CacheState {
+        let rawData: Data?
+        let datasets: [HolidayDataset]
+        let lookup: [Int: [String: HolidayType]]
+    }
+
+    private static var cache: CacheState?
+
     public init() {}
 
     static var datasets: [HolidayDataset] {
-        guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [builtIn] }
-        // 只有通过 importData 验证并编码的内容能进入此存储。
-        let imported = try! JSONDecoder().decode([HolidayDataset].self, from: data)
-        return imported.contains(where: { $0.year == 2026 }) ? imported : [builtIn] + imported
+        loadState().datasets
+    }
+
+    /// 读取并缓存已存储的节假日数据集；若持久化数据损坏则安全回退到内置 2026 年数据，避免启动崩溃。
+    private static func loadState() -> CacheState {
+        let data = UserDefaults.standard.data(forKey: storageKey)
+        if let cache, cache.rawData == data {
+            return cache
+        }
+        var resolved: [HolidayDataset] = [builtIn]
+        if let data, let imported = try? JSONDecoder().decode([HolidayDataset].self, from: data) {
+            resolved = imported.contains(where: { $0.year == 2026 }) ? imported : [builtIn] + imported
+        }
+        let lookup = buildLookup(from: resolved)
+        let state = CacheState(rawData: data, datasets: resolved, lookup: lookup)
+        cache = state
+        return state
+    }
+
+    private static func buildLookup(from datasets: [HolidayDataset]) -> [Int: [String: HolidayType]] {
+        var result = [Int: [String: HolidayType]]()
+        for dataset in datasets {
+            var yearMap = [String: HolidayType](minimumCapacity: dataset.days.count)
+            for day in dataset.days {
+                yearMap[day.date] = day.isWorkday ? .workday(reason: day.name) : .holiday(name: day.name)
+            }
+            result[dataset.year] = yearMap
+        }
+        return result
     }
 
     static func importData(_ data: Data) throws {
@@ -45,7 +85,7 @@ public struct HolidayProvider: Sendable {
               !dataset.days.isEmpty,
               Set(dataset.days.map(\.date)).count == dataset.days.count else { throw HolidayImportError.invalidData }
         let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.calendar = gregorianCalendar
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.isLenient = false
@@ -56,21 +96,22 @@ public struct HolidayProvider: Sendable {
         }
         var updated = datasets.filter { $0.year != dataset.year }
         updated.append(dataset)
-        UserDefaults.standard.set(try JSONEncoder().encode(updated), forKey: storageKey)
+        let encoded = try JSONEncoder().encode(updated)
+        UserDefaults.standard.set(encoded, forKey: storageKey)
+        cache = CacheState(rawData: encoded, datasets: updated, lookup: buildLookup(from: updated))
     }
 
     static func missingYears(in range: ClosedRange<Date>) -> [Int] {
-        let calendar = Calendar.current
-        let years = calendar.component(.year, from: range.lowerBound)...calendar.component(.year, from: range.upperBound)
+        let years = gregorianCalendar.component(.year, from: range.lowerBound)...gregorianCalendar.component(.year, from: range.upperBound)
         let available = Set(datasets.map(\.year))
         return years.filter { !available.contains($0) }
     }
 
     public func checkHoliday(on date: Date) -> HolidayType? {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
-        let key = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
-        guard let day = Self.datasets.first(where: { $0.year == c.year })?.days.first(where: { $0.date == key }) else { return nil }
-        return day.isWorkday ? .workday(reason: day.name) : .holiday(name: day.name)
+        let c = Self.gregorianCalendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = c.year, let month = c.month, let day = c.day else { return nil }
+        let key = String(format: "%04d-%02d-%02d", year, month, day)
+        return Self.loadState().lookup[year]?[key]
     }
 
     static let builtIn: HolidayDataset = {

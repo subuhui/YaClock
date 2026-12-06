@@ -295,50 +295,50 @@ struct DayDetailSheet: View {
 
     private func performSkip() {
         guard let occ = occurrence else { return }
-        isActing = true
         let override = ScheduleOverride(
             scheduleID: occ.scheduleID,
             targetDate: date,
             action: .skip
         )
-        Task {
-            try await container.saveOverrideUseCase.execute(override)
-            isActing = false
-            onChanged()
-            dismiss()
-        }
+        applyOverride(override, dismissOnSuccess: true)
     }
 
     private func performForceWorking() {
         // forceWorking 需要关联一个作息 ID，此处从所有启用的作息中取第一个
         let schedules = (try? container.scheduleRepo.fetchAll())?.filter { $0.isEnabled } ?? []
         guard let first = schedules.first else { return }
-        isActing = true
         let override = ScheduleOverride(
             scheduleID: first.id,
             targetDate: date,
             action: .forceWorking
         )
-        Task {
-            try await container.saveOverrideUseCase.execute(override)
-            isActing = false
-            onChanged()
-            dismiss()
-        }
+        applyOverride(override, dismissOnSuccess: true)
     }
 
     private func performChangeTime(hour: Int, minute: Int) {
         guard let occ = occurrence else { return }
-        isActing = true
         let override = ScheduleOverride(
             scheduleID: occ.scheduleID,
             targetDate: date,
             action: .changeTime(LocalTime(hour: hour, minute: minute))
         )
+        applyOverride(override, dismissOnSuccess: false)
+    }
+
+    private func applyOverride(_ override: ScheduleOverride, dismissOnSuccess: Bool) {
+        isActing = true
         Task {
-            try await container.saveOverrideUseCase.execute(override)
-            isActing = false
-            onChanged()
+            defer { isActing = false }
+            do {
+                try await container.saveOverrideUseCase.execute(override)
+                hasOverrides = true
+                onChanged()
+                if dismissOnSuccess {
+                    dismiss()
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

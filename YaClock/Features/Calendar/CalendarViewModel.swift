@@ -24,6 +24,9 @@ final class CalendarViewModel {
     /// 选中日期的节假日状态
     var selectedDayHolidayType: HolidayType?
 
+    /// 操作错误信息
+    var errorMessage: String?
+
     /// 各天是否有响铃实例的快速索引（Key 为 yyyyMMdd 格式字符串）
     var ringingDays: Set<String> = []
 
@@ -70,8 +73,12 @@ final class CalendarViewModel {
             action: .skip
         )
         Task {
-            try await container.saveOverrideUseCase.execute(override)
-            loadSelectedDayData()
+            do {
+                try await container.saveOverrideUseCase.execute(override)
+                loadSelectedDayData()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -84,8 +91,12 @@ final class CalendarViewModel {
             action: .changeTime(newTime)
         )
         Task {
-            try await container.saveOverrideUseCase.execute(override)
-            loadSelectedDayData()
+            do {
+                try await container.saveOverrideUseCase.execute(override)
+                loadSelectedDayData()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -93,11 +104,15 @@ final class CalendarViewModel {
     func restoreDefault() {
         guard let occ = selectedDayOccurrence else { return }
         Task {
-            try await container.deleteOverrideUseCase.execute(
-                scheduleID: occ.scheduleID,
-                targetDate: selectedDate
-            )
-            loadSelectedDayData()
+            do {
+                try await container.deleteOverrideUseCase.execute(
+                    scheduleID: occ.scheduleID,
+                    targetDate: selectedDate
+                )
+                loadSelectedDayData()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

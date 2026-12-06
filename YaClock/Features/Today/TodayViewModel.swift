@@ -124,11 +124,26 @@ final class TodayViewModel {
         let minutes = (Int(diff) % 3600) / 60
 
         let calendar = Calendar.current
-        let isToday = calendar.isDateInToday(next.fireDate)
-        let isTomorrow = calendar.isDateInTomorrow(next.fireDate)
+        let dayLabel: String
+        if calendar.isDateInToday(next.fireDate) {
+            dayLabel = "今天"
+        } else if calendar.isDateInTomorrow(next.fireDate) {
+            dayLabel = "明天"
+        } else {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "M月d日"
+            dayLabel = formatter.string(from: next.fireDate)
+        }
 
-        let dayLabel = isToday ? "今天" : isTomorrow ? "明天" : ""
-        countdownText = "\(dayLabel) · 剩余 \(hours) 小时 \(minutes) 分钟"
+        let remainingText: String
+        if hours >= 24 {
+            let days = hours / 24
+            let remHours = hours % 24
+            remainingText = "剩余 \(days) 天 \(remHours) 小时 \(minutes) 分钟"
+        } else {
+            remainingText = "剩余 \(hours) 小时 \(minutes) 分钟"
+        }
+        countdownText = "\(dayLabel) · \(remainingText)"
     }
 
     private func computeTodayStatus() {

@@ -18,7 +18,8 @@ public struct RuleEngine {
         let horizon = calendar.date(byAdding: .day, value: horizonDays, to: now)!
         var occurrences = generateOccurrences(for: schedule, overrides: overrides, holidays: holidays, in: now...horizon, calendar: calendar)
         if let start = schedule.vacationStart, let end = schedule.vacationEnd,
-           calendar.startOfDay(for: start) <= horizon, calendar.startOfDay(for: end) >= horizon {
+           calendar.startOfDay(for: start) <= calendar.startOfDay(for: horizon),
+           calendar.startOfDay(for: end) >= calendar.startOfDay(for: horizon) {
             let resume = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end))!
             let resumeEnd = calendar.date(byAdding: .day, value: horizonDays, to: resume)!
             occurrences += generateOccurrences(for: schedule, overrides: overrides, holidays: holidays, in: resume...resumeEnd, calendar: calendar)

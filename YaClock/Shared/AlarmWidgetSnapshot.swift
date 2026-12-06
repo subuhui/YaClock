@@ -19,13 +19,26 @@ struct AlarmWidgetSnapshot: Codable {
     let alarms: [Alarm]
     let status: String
 
+    /// 写入共享快照时发生的配置错误
+    enum SnapshotError: LocalizedError {
+        case unavailableAppGroup
+
+        var errorDescription: String? {
+            "无法访问 App Group 共享存储（\(AlarmWidgetSnapshot.groupID)），请检查签名与权限配置。"
+        }
+    }
+
     static func read() -> Self? {
         guard let data = UserDefaults(suiteName: groupID)?.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
+    /// 将最新快照写入 App Group 容器
     func write() throws {
+        guard let defaults = UserDefaults(suiteName: Self.groupID) else {
+            throw SnapshotError.unavailableAppGroup
+        }
         let data = try JSONEncoder().encode(self)
-        UserDefaults(suiteName: Self.groupID)!.set(data, forKey: Self.key)
+        defaults.set(data, forKey: Self.key)
     }
 }
